@@ -214,12 +214,12 @@ public class EventAggregatorService : IEventAggregator
             return;
         }
 
-        if (Enum.IsDefined(typeof(EventPriority), options.EventPriority) == false)
+        if (Enum.IsDefined(options.EventPriority) == false)
         {
             throw new ArgumentOutOfRangeException(argument, options.EventPriority, $"{nameof(options.EventPriority)} is not defined in {typeof(EventPriority)}");
         }
 
-        if (Enum.IsDefined(typeof(ThreadTarget), options.ThreadTarget) == false)
+        if (Enum.IsDefined(options.ThreadTarget) == false)
         {
             throw new ArgumentOutOfRangeException(argument, options.ThreadTarget, $"{nameof(options.ThreadTarget)} is not defined in {typeof(ThreadTarget)}");
         }
