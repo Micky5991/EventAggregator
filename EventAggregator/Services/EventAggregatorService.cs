@@ -17,7 +17,7 @@ public class EventAggregatorService : IEventAggregator
 {
     private readonly ILogger<IEventAggregator> _logger;
 
-    private readonly ReaderWriterLock _readerWriterLock;
+    private readonly ReaderWriterLockSlim _readerWriterLock = new();
 
     private SynchronizationContext? _synchronizationContext;
 
@@ -32,7 +32,6 @@ public class EventAggregatorService : IEventAggregator
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         _handlers = new Dictionary<Type, IImmutableList<IInternalSubscription>>().ToImmutableDictionary();
-        _readerWriterLock = new ReaderWriterLock();
     }
 
     /// <inheritdoc />
@@ -57,7 +56,7 @@ public class EventAggregatorService : IEventAggregator
 
         IImmutableList<IInternalSubscription>? handlerList;
 
-        _readerWriterLock.AcquireReaderLock(Timeout.Infinite);
+        _readerWriterLock.EnterReadLock();
         try
         {
             if (_handlers.TryGetValue(eventData.GetType(), out handlerList) == false)
@@ -67,7 +66,7 @@ public class EventAggregatorService : IEventAggregator
         }
         finally
         {
-            _readerWriterLock.ReleaseReaderLock();
+            _readerWriterLock.ExitReadLock();
         }
 
         var handleCount = 0;
@@ -98,30 +97,29 @@ public class EventAggregatorService : IEventAggregator
 
         var subscription = BuildSubscription(handler, subscriptionOptions);
 
-        _readerWriterLock.AcquireWriterLock(Timeout.Infinite);
+        _readerWriterLock.EnterWriteLock();
 
         try
         {
             if (_handlers.TryGetValue(typeof(T), out var newHandlers) == false)
             {
-                newHandlers = new List<IInternalSubscription>
-                {
-                    subscription,
-                }.ToImmutableList();
+                newHandlers = [subscription];
             }
             else
             {
-                newHandlers = newHandlers
-                    .Add(subscription)
-                    .OrderBy(x => x.SubscriptionOptions.EventPriority)
-                    .ToImmutableList();
+                newHandlers =
+                [
+                    .. newHandlers
+                        .Add(subscription)
+                        .OrderBy(x => x.SubscriptionOptions.EventPriority)
+                ];
             }
 
             _handlers = _handlers.SetItem(typeof(T), newHandlers);
         }
         finally
         {
-            _readerWriterLock.ReleaseWriterLock();
+            _readerWriterLock.ExitWriteLock();
         }
 
         return subscription;
@@ -192,7 +190,7 @@ public class EventAggregatorService : IEventAggregator
             ThrowHelper.ThrowObjectDisposedException(nameof(subscription));
         }
 
-        _readerWriterLock.AcquireWriterLock(Timeout.Infinite);
+        _readerWriterLock.EnterWriteLock();
 
         try
         {
@@ -207,7 +205,7 @@ public class EventAggregatorService : IEventAggregator
         }
         finally
         {
-            _readerWriterLock.ReleaseWriterLock();
+            _readerWriterLock.ExitWriteLock();
         }
     }
 
