@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Diagnostics;
@@ -91,18 +93,12 @@ public class Subscription<T> : IInternalSubscription
 
         ObjectDisposedException.ThrowIf(IsDisposed, nameof(Subscription<>));
 
-        using var activity = EventAggregatorDiagnostics.Source.StartActivity($"Invoke handler {_handler.Method}");
-
-        activity?.SetTag(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName);
-        activity?.SetTag(EventAggregatorDiagnostics.TagHandlerMethod, _handler.Method);
-        activity?.SetTag(EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority);
-        activity?.SetTag(EventAggregatorDiagnostics.TagOptionIgnoreCancelled, SubscriptionOptions.IgnoreCancelled);
-        activity?.SetTag(EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget);
+        var activityContext = Activity.Current?.Context;
 
         switch (SubscriptionOptions.ThreadTarget)
         {
             case ThreadTarget.PublisherThread:
-                ExecuteSafely(instance);
+                ExecuteSafely(instance, activityContext);
 
                 break;
 
@@ -113,12 +109,12 @@ public class Subscription<T> : IInternalSubscription
                         InvalidOperationException($"Could not invoke subscription on {nameof(ThreadTarget.MainThread)} without {nameof(SynchronizationContext)} set.");
                 }
 
-                _context.Post(_ => ExecuteSafely(instance), null);
+                _context.Post(_ => ExecuteSafely(instance, activityContext), null);
 
                 break;
 
             case ThreadTarget.BackgroundThread:
-                Task.Run(() => ExecuteSafely(instance));
+                Task.Run(() => ExecuteSafely(instance, activityContext));
 
                 break;
 
@@ -147,16 +143,45 @@ public class Subscription<T> : IInternalSubscription
         return Type.GetInterfaces().Contains(typeof(IDataChangingEvent));
     }
 
-    private void ExecuteSafely(T eventInstance)
+    private void ExecuteSafely(T eventInstance, ActivityContext? parentActivity)
     {
+        var start = Stopwatch.GetTimestamp();
+
+        using var activity = EventAggregatorDiagnostics.Source.StartActivity(
+            ActivityKind.Internal,
+            name: $"event {typeof(T).Name} process",
+            parentContext: parentActivity ?? default,
+            tags: new Dictionary<string, object?>
+            {
+                { EventAggregatorDiagnostics.TagEventType, typeof(T).Name },
+                { EventAggregatorDiagnostics.TagSubscriberName, SubscriptionOptions.Name },
+                { EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority },
+                { EventAggregatorDiagnostics.TagOptionIgnoreCancelled, SubscriptionOptions.IgnoreCancelled },
+                { EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget },
+            });
+
         try
         {
             _handler(eventInstance);
         }
+        catch (OperationCanceledException)
+        {
+            // ignore
+        }
         catch (Exception e)
         {
-            _logger.LogError(EventAggregatorErrors.ErrorDuringSubscriptionExecution, e,
-                "An error occured during {EventType} subscription", typeof(T));
+            activity?.SetStatus(ActivityStatusCode.Error, e.Message);
+            activity?.AddException(e);
+
+            _logger.LogError(EventAggregatorErrors.ErrorDuringSubscriptionExecution, e, "An error occured during {EventType} subscription", typeof(T));
+        }
+        finally
+        {
+            TagList tags = default;
+            tags.Add(EventAggregatorDiagnostics.TagEventType, typeof(T).Name);
+            tags.Add(EventAggregatorDiagnostics.TagSubscriberName, SubscriptionOptions.Name);
+
+            EventAggregatorDiagnostics.SubscriberDuration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds, tags);
         }
     }
 

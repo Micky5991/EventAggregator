@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -48,12 +49,6 @@ public class EventAggregatorService : IEventAggregator
     {
         Guard.IsNotNull(eventData);
 
-        using var activity = EventAggregatorDiagnostics.Source.StartActivity($"Publish event {typeof(T).FullName}");
-
-        activity?.SetTag(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName);
-
-        EventAggregatorDiagnostics.PublishCount.Add(1, new KeyValuePair<string, object?>(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName));
-
         IImmutableList<IInternalSubscription>? handlerList;
 
         _readerWriterLock.EnterReadLock();
@@ -69,8 +64,7 @@ public class EventAggregatorService : IEventAggregator
             _readerWriterLock.ExitReadLock();
         }
 
-        var handleCount = 0;
-
+        var wasHandled = false;
         foreach (var handler in handlerList)
         {
             if (handler.IsDisposed || (handler.SubscriptionOptions.IgnoreCancelled && eventData is ICancellableEvent { Cancelled: true }))
@@ -80,10 +74,14 @@ public class EventAggregatorService : IEventAggregator
 
             handler.Invoke(eventData);
 
-            handleCount++;
+            wasHandled = true;
         }
 
-        EventAggregatorDiagnostics.PublishHandlesCount.Add(handleCount, new KeyValuePair<string, object?>(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName));
+        TagList tags = default;
+        tags.Add(EventAggregatorDiagnostics.TagEventType, typeof(T).Name);
+        tags.Add(EventAggregatorDiagnostics.TagEventHasSubscriber, wasHandled);
+
+        EventAggregatorDiagnostics.Published.Add(1, tags);
 
         return eventData;
     }
