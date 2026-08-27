@@ -105,11 +105,11 @@ options.EventPriority = EventPriority.Highest;
 
 ### Thread Targets
 
-| Target | Description |
-|---|---|
-| `PublisherThread` | (Default) Executes in the same thread as `Publish`. Required for `IDataChangingEvent` and `ICancellableEvent`. |
-| `BackgroundThread` | Executes in a `ThreadPool` thread. |
-| `MainThread` | Executes in the captured `SynchronizationContext`. |
+| Target             | Description                                                                                                    |
+|--------------------|----------------------------------------------------------------------------------------------------------------|
+| `PublisherThread`  | (Default) Executes in the same thread as `Publish`. Required for `IDataChangingEvent` and `ICancellableEvent`. |
+| `BackgroundThread` | Executes in a `ThreadPool` thread.                                                                             |
+| `MainThread`       | Executes in the captured `SynchronizationContext`.                                                             |
 
 To use `ThreadTarget.MainThread`, you must first set the context (e.g., in a UI application):
 
@@ -146,14 +146,14 @@ public class PriceCalculationEvent : EventBase, IDataChangingEvent
 }
 ```
 
-### Instrumentation
+## Instrumentation
 
-The EventAggregator makes use of [tracing instrumentation](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-instrumentation-walkthroughs) via `System.Diagnostics.Activity` and other types.
-That means that you get better insights and metrics about the event flow and handler executions via [OpenTelemetry](https://opentelemetry.io).
-This package does not use the [OpenTelemetry semantic conversions for messaging systems](https://opentelemetry.io/docs/specs/semconv/messaging/) to avoid confusing observability platforms and software. It's using its own
+This EventAggregator makes use of [tracing instrumentation](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-instrumentation-walkthroughs) via `System.Diagnostics.Activity` and other types.
+With this you will get better insights and metrics about the event flow and handler executions via [OpenTelemetry](https://opentelemetry.io).
+This package **does not use** the [OpenTelemetry semantic conversions for messaging systems](https://opentelemetry.io/docs/specs/semconv/messaging/) to avoid confusing observability platforms and software. It's using its own
 attribute prefix `eventaggregator.*`.
 
-#### How to register traces and metrics to OpenTelemetry
+### How to register traces and metrics to OpenTelemetry
 
 ```csharp
 using Micky5991.EventAggregator;
