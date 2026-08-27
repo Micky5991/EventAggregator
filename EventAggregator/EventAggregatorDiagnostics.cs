@@ -11,12 +11,12 @@ public static class EventAggregatorDiagnostics
     public static ActivitySource Source { get; } = new(SourceName, typeof(IEventAggregator).Assembly.GetCustomAttribute<AssemblyVersionAttribute>()?.Version);
     public static Meter Meter { get; } = new(SourceName, typeof(IEventAggregator).Assembly.GetCustomAttribute<AssemblyVersionAttribute>()?.Version);
 
-    public static Counter<long> PublishCount { get; } = Meter.CreateCounter<long>("eventaggregator.meter.publishcount");
-    public static Counter<long> PublishHandlesCount { get; } = Meter.CreateCounter<long>("eventaggregator.meter.publishhandlescount");
+    private const string Prefix = "eventaggregator.";
 
-    public const string TagEventType = "eventaggregator.eventtype";
-    public const string TagOptionThreadTarget = "eventaggregator.option.threadtype";
-    public const string TagOptionIgnoreCancelled = "eventaggregator.option.ignorecancelled";
-    public const string TagOptionEventPriority = "eventaggregator.option.eventpriority";
-    public const string TagHandlerMethod = "eventaggregator.threadtype";
+    public static Counter<long> PublishCount { get; } = Meter.CreateCounter<long>($"{Prefix}meter.publishhandlescount");
+
+    public const string TagEventType = $"{Prefix}event_type";
+    public const string TagOptionThreadTarget = $"{Prefix}option.thread_type";
+    public const string TagOptionIgnoreCancelled = $"{Prefix}option.ignore_cancelled";
+    public const string TagOptionEventPriority = $"{Prefix}option.event_priority";
 }
