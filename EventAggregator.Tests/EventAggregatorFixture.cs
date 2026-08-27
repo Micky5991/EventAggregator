@@ -19,7 +19,7 @@ namespace Micky5991.EventAggregator.Tests;
 public class EventAggregatorFixture
 {
 
-    private ILogger<ISubscription> _subscriptionLogger;
+    private ILogger<IEventAggregator> _logger;
 
     private TestSynchronizationContext _synchronizationContext;
 
@@ -28,17 +28,17 @@ public class EventAggregatorFixture
     [TestInitialize]
     public void Setup()
     {
-        _subscriptionLogger = new NullLogger<ISubscription>();
+        _logger = new NullLogger<IEventAggregator>();
         _synchronizationContext = new TestSynchronizationContext();
 
-        _eventAggregator = new EventAggregatorService(_subscriptionLogger);
+        _eventAggregator = new EventAggregatorService(_logger);
         _eventAggregator.SetMainThreadSynchronizationContext(_synchronizationContext);
     }
 
     [TestCleanup]
     public void Teardown()
     {
-        _subscriptionLogger = null;
+        _logger = null;
         _synchronizationContext = null;
 
         _eventAggregator = null;
@@ -47,7 +47,7 @@ public class EventAggregatorFixture
     [TestMethod]
     public void BuildEventAggregatorWorks()
     {
-        var aggregator = new EventAggregatorService(_subscriptionLogger);
+        var aggregator = new EventAggregatorService(_logger);
     }
 
     [TestMethod]
@@ -61,7 +61,7 @@ public class EventAggregatorFixture
     [TestMethod]
     public void SubscribeEventAggregatorWithoutSynchronizationContextThrowsException()
     {
-        var aggregator = new EventAggregatorService(_subscriptionLogger);
+        var aggregator = new EventAggregatorService(_logger);
 
         var options = new SubscriptionOptions
         {
@@ -87,7 +87,7 @@ public class EventAggregatorFixture
             ThreadTarget = threadTarget,
         };
 
-        var subscription = new EventAggregatorService(_subscriptionLogger)
+        var subscription = new EventAggregatorService(_logger)
             .Subscribe<TestEvent>(e => {}, options);
 
         subscription.ShouldNotBeNull();
@@ -103,7 +103,7 @@ public class EventAggregatorFixture
             ThreadTarget = ThreadTarget.MainThread,
         };
 
-        Action act = () => new EventAggregatorService(_subscriptionLogger).Subscribe<TestEvent>(e => {}, options);
+        Action act = () => new EventAggregatorService(_logger).Subscribe<TestEvent>(e => {}, options);
 
         act.ShouldThrow<InvalidOperationException>().Message.ShouldContain(nameof(SynchronizationContext));
     }

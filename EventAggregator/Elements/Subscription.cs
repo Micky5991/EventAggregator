@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Diagnostics;
@@ -15,7 +14,7 @@ namespace Micky5991.EventAggregator.Elements;
 public class Subscription<T> : IInternalSubscription
     where T : class, IEvent
 {
-    private readonly ILogger<ISubscription> _logger;
+    private readonly ILogger _logger;
 
     private readonly IEventAggregator.EventHandlerDelegate<T> _handler;
 
@@ -41,7 +40,7 @@ public class Subscription<T> : IInternalSubscription
     /// <param name="context">Context that will be needed for specific thread selections in <paramref name="options"/>.</param>
     /// <param name="unsubscribeAction">Action that will be called when this subscription should not be called anymore.</param>
     public Subscription(
-        ILogger<ISubscription> logger,
+        ILogger logger,
         IEventAggregator.EventHandlerDelegate<T> handler,
         SubscriptionOptions? options,
         SynchronizationContext? context,
@@ -80,10 +79,18 @@ public class Subscription<T> : IInternalSubscription
     /// Calls the saved handler in a certain context.
     /// </summary>
     /// <param name="eventInstance">Event instance that should be passed to a handler that contains certain information.</param>
-    /// <exception cref="ObjectDisposedException"><see cref="Subscription{T}"/> has already been disposed.</exception>
+    /// <exception cref="ObjectDisposedException"><see cref="Subscription{T}"/> has already been disposed of.</exception>
     /// <exception cref="InvalidOperationException"><see cref="SynchronizationContext"/> is null, but <see cref="ThreadTarget"/> was set to main thread.</exception>
     public void Invoke(IEvent eventInstance)
     {
+        Guard.IsNotNull(eventInstance);
+        if (eventInstance is not T instance)
+        {
+            throw new ArgumentException("Type of event is invalid.", nameof(eventInstance));
+        }
+
+        ObjectDisposedException.ThrowIf(IsDisposed, nameof(Subscription<>));
+
         using var activity = EventAggregatorDiagnostics.Source.StartActivity($"Invoke handler {_handler.Method}");
 
         activity?.SetTag(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName);
@@ -91,18 +98,6 @@ public class Subscription<T> : IInternalSubscription
         activity?.SetTag(EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority);
         activity?.SetTag(EventAggregatorDiagnostics.TagOptionIgnoreCancelled, SubscriptionOptions.IgnoreCancelled);
         activity?.SetTag(EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget);
-
-        if (IsDisposed)
-        {
-            ThrowHelper.ThrowObjectDisposedException(nameof(Subscription<T>));
-        }
-
-        Guard.IsNotNull(eventInstance);
-
-        if (eventInstance is not T instance)
-        {
-            throw new ArgumentException("Type of event is invalid.", nameof(eventInstance));
-        }
 
         switch (SubscriptionOptions.ThreadTarget)
         {

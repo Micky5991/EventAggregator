@@ -15,7 +15,7 @@ namespace Micky5991.EventAggregator.Services;
 /// <inheritdoc cref="IEventAggregator"/>
 public class EventAggregatorService : IEventAggregator
 {
-    private readonly ILogger<ISubscription> _subscriptionLogger;
+    private readonly ILogger<IEventAggregator> _logger;
 
     private readonly ReaderWriterLock _readerWriterLock;
 
@@ -26,10 +26,10 @@ public class EventAggregatorService : IEventAggregator
     /// <summary>
     /// Initializes a new instance of the <see cref="EventAggregatorService"/> class.
     /// </summary>
-    /// <param name="subscriptionLogger">Logger instance for the subscription that should be used.</param>
-    public EventAggregatorService(ILogger<ISubscription> subscriptionLogger)
+    /// <param name="logger">Logger that should be used.</param>
+    public EventAggregatorService(ILogger<IEventAggregator> logger)
     {
-        _subscriptionLogger = subscriptionLogger ?? throw new ArgumentNullException(nameof(subscriptionLogger));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         _handlers = new Dictionary<Type, IImmutableList<IInternalSubscription>>().ToImmutableDictionary();
         _readerWriterLock = new ReaderWriterLock();
@@ -156,7 +156,7 @@ public class EventAggregatorService : IEventAggregator
             }
             catch (Exception e)
             {
-                _subscriptionLogger.LogError(e, "An error occured during async handler of {EventType}", typeof(T));
+                _logger.LogError(e, "An error occured during async handler of {EventType}", typeof(T));
             }
         }
 
@@ -238,7 +238,7 @@ public class EventAggregatorService : IEventAggregator
         IInternalSubscription? subscription = null;
 
         subscription = new Subscription<T>(
-            _subscriptionLogger,
+            _logger,
             handler,
             subscriptionOptions,
             _synchronizationContext,
