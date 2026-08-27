@@ -4,16 +4,17 @@ This library implements a variation of the [Event Aggregator](https://martinfowl
 
 ### Features
 
-- **Type-safe events**: Subscribe and publish events using strongly-typed classes.
+- **Type-safe events**: Subscribe and publish events using strongly typed classes.
 - **Event cancelling**: Prevent further execution of handlers or signal the publisher to abort.
-- **Data changing**: Modify event data that is then passed back to the publisher.
+- **Data changing**: Modify event data that should be passed back to the publisher.
 - **Subscription priorities**: Control the order in which handlers are executed.
 - **Thread targets**: Dispatch handlers in the publisher's thread, a background thread, or the UI/Main thread.
 - **Asynchronous handlers**: Support for async handlers (fire-and-forget style).
+- **Instrumentation**: Provides metrics and tracing for monitoring and debugging.
 
 ## NuGet Package
 
-This library is available for .NET 8.0, .NET 9.0, and .NET 10.0 on [NuGet](https://www.nuget.org/packages/Micky5991.EventAggregator).
+This library is available for .NET 10.0 on [NuGet](https://www.nuget.org/packages/Micky5991.EventAggregator).
 
 ```powershell
 dotnet add package Micky5991.EventAggregator
@@ -143,6 +144,33 @@ public class PriceCalculationEvent : EventBase, IDataChangingEvent
 {
     public double Price { get; set; }
 }
+```
+
+### Instrumentation
+
+The EventAggregator makes use of [tracing instrumentation](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-instrumentation-walkthroughs) via `System.Diagnostics.Activity` and other types.
+That means that you get better insights and metrics about the event flow and handler executions via [OpenTelemetry](https://opentelemetry.io).
+This package does not use the [OpenTelemetry semantic conversions for messaging systems](https://opentelemetry.io/docs/specs/semconv/messaging/) to avoid confusing observability platforms and software. It's using its own
+attribute prefix `eventaggregator.*`.
+
+#### How to register traces and metrics to OpenTelemetry
+
+```csharp
+using Micky5991.EventAggregator;
+
+builder.Services.AddOpenTelemetry()
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddMeter(EventAggregatorDiagnostics.SourceName) // Add this line to receive metrics
+            .AddOtlpExporter();
+    })
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddSource(EventAggregatorDiagnostics.SourceName) // Add this line to receive traces
+            .AddOtlpExporter();
+    });
 ```
 
 ## Example
