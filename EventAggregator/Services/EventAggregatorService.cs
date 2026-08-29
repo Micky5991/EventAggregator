@@ -82,6 +82,7 @@ public class EventAggregatorService : IEventAggregator
         TagList tags = default;
         tags.Add(EventAggregatorDiagnostics.TagEventType, typeof(T).Name);
         tags.Add(EventAggregatorDiagnostics.TagEventHasSubscriber, wasHandled);
+        tags.Add(EventAggregatorDiagnostics.TagHandlerName, wasHandled);
 
         EventAggregatorDiagnostics.Published.Add(1, tags);
 
@@ -93,7 +94,7 @@ public class EventAggregatorService : IEventAggregator
     {
         Guard.IsNotNull(handler);
 
-        var subscriptionOptions = new SubscriptionOptions(null);
+        var subscriptionOptions = new SubscriptionOptions();
         configureSubscription?.Invoke(subscriptionOptions);
         ValidateSubscriptionOptions(subscriptionOptions);
 

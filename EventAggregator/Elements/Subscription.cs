@@ -143,8 +143,6 @@ public class Subscription<T> : IInternalSubscription
 
     private void ExecuteSafely(T eventInstance, ActivityContext? parentActivity)
     {
-        var start = Stopwatch.GetTimestamp();
-
         using var activity = EventAggregatorDiagnostics.Source.StartActivity(
             ActivityKind.Internal,
             name: $"event {typeof(T).Name} process",
@@ -152,7 +150,7 @@ public class Subscription<T> : IInternalSubscription
             tags: new Dictionary<string, object?>
             {
                 { EventAggregatorDiagnostics.TagEventType, typeof(T).Name },
-                { EventAggregatorDiagnostics.TagSubscriberName, SubscriptionOptions.Name },
+                { EventAggregatorDiagnostics.TagHandlerName, SubscriptionOptions.HandlerName },
                 { EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority },
                 { EventAggregatorDiagnostics.TagOptionIgnoreCancelled, SubscriptionOptions.IgnoreCancelled },
                 { EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget },
@@ -172,14 +170,6 @@ public class Subscription<T> : IInternalSubscription
             activity?.AddException(e);
 
             _logger.LogError(EventAggregatorErrors.ErrorDuringSubscriptionExecution, e, "An error occured during {EventType} subscription", typeof(T));
-        }
-        finally
-        {
-            TagList tags = default;
-            tags.Add(EventAggregatorDiagnostics.TagEventType, typeof(T).Name);
-            tags.Add(EventAggregatorDiagnostics.TagSubscriberName, SubscriptionOptions.Name);
-
-            EventAggregatorDiagnostics.SubscriberDuration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds, tags);
         }
     }
 

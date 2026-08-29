@@ -40,7 +40,7 @@ public class SubscriptionFixture
 
         SynchronizationContext.SetSynchronizationContext(_synchronizationContext);
 
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -60,7 +60,7 @@ public class SubscriptionFixture
             _synchronizationContext,
             () => _subscribeStatus = false);
 
-        var secondOptions = new SubscriptionOptions(null)
+        var secondOptions = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -80,7 +80,7 @@ public class SubscriptionFixture
             _synchronizationContext,
             () => _subscribeStatus = false);
 
-        var thirdOptions = new SubscriptionOptions(null)
+        var thirdOptions = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -119,7 +119,7 @@ public class SubscriptionFixture
         var called = false;
         var unsubscribed = false;
 
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -149,7 +149,7 @@ public class SubscriptionFixture
     [DataRow(EventPriority.Monitor)]
     public void SubscriptionPriorityWillBeSet(EventPriority priority)
     {
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = priority,
@@ -172,7 +172,7 @@ public class SubscriptionFixture
     [DataRow(ThreadTarget.PublisherThread)]
     public void SubscriptionThreadTargetWillBeSet(ThreadTarget threadTarget)
     {
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -194,7 +194,7 @@ public class SubscriptionFixture
     [DataRow(true)]
     public void SubscriptionIgnoreCancelledWillBeSet(bool ignoreCancelled)
     {
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = ignoreCancelled,
             EventPriority = EventPriority.Normal,
@@ -214,7 +214,7 @@ public class SubscriptionFixture
     [TestMethod]
     public void CreationOfSubscriptionWithNullHandlerThrowsException()
     {
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -234,7 +234,7 @@ public class SubscriptionFixture
     [TestMethod]
     public void CreationOfSubscriptionWithNullUnsubscriberThrowsException()
     {
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -254,7 +254,7 @@ public class SubscriptionFixture
     [TestMethod]
     public void CreationOfSubscriptionWithNullLoggerThrowsThrowsException()
     {
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -306,7 +306,7 @@ public class SubscriptionFixture
         Action act = () => _ = new Subscription<TestEvent>(
             _logger,
             _ => { },
-            new SubscriptionOptions(null)
+            new SubscriptionOptions()
             {
                 IgnoreCancelled = false,
                 EventPriority = EventPriority.Normal,
@@ -400,7 +400,7 @@ public class SubscriptionFixture
             Number = 5
         };
 
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
@@ -425,7 +425,7 @@ public class SubscriptionFixture
     [DataRow(ThreadTarget.MainThread)]
     public void SubscribingToDataChangingEventInNonPublishThreadThrowsException(ThreadTarget threadTarget)
     {
-        var options = new SubscriptionOptions(null)
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,

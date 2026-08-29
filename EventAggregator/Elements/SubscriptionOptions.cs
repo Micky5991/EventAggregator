@@ -20,12 +20,7 @@ public class SubscriptionOptions
     public ThreadTarget ThreadTarget { get; set; } = ThreadTarget.PublisherThread;
 
     /// <summary>
-    /// Individual name of this specific subscription. Can be used to identify invocation spans.
+    /// Individual name of this specific handler. Can be used to identify invocation spans.
     /// </summary>
-    public string? Name { get; set; }
-
-    public SubscriptionOptions(string? name)
-    {
-        Name = name;
-    }
+    public string? HandlerName { get; set; }
 }

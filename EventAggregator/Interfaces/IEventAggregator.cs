@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Micky5991.EventAggregator.Elements;
@@ -60,7 +61,7 @@ public interface IEventAggregator
     /// Subscribes to the event of type <typeparamref name="T"/>. This will not wait for any result and using
     /// <see cref="IDataChangingEvent"/> will result in unwanted behavior.
     /// </summary>
-    /// <param name="handler">Handler that should be executed on event publish.</param>
+    /// <param name="handler">Handler that should be executed on event publication.</param>
     /// <param name="configureSubscription">Configures the behavior of this specific subscription.</param>
     /// <typeparam name="T">Type of event that will be executed.</typeparam>
     /// <exception cref="ArgumentNullException"><paramref name="handler"/> is null</exception>
