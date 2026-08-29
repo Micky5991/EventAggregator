@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -15,9 +16,9 @@ namespace Micky5991.EventAggregator.Services;
 /// <inheritdoc cref="IEventAggregator"/>
 public class EventAggregatorService : IEventAggregator
 {
-    private readonly ILogger<ISubscription> _subscriptionLogger;
+    private readonly ILogger<IEventAggregator> _logger;
 
-    private readonly ReaderWriterLock _readerWriterLock;
+    private readonly ReaderWriterLockSlim _readerWriterLock = new();
 
     private SynchronizationContext? _synchronizationContext;
 
@@ -26,13 +27,14 @@ public class EventAggregatorService : IEventAggregator
     /// <summary>
     /// Initializes a new instance of the <see cref="EventAggregatorService"/> class.
     /// </summary>
-    /// <param name="subscriptionLogger">Logger instance for the subscription that should be used.</param>
-    public EventAggregatorService(ILogger<ISubscription> subscriptionLogger)
+    /// <param name="logger">Logger that should be used.</param>
+    public EventAggregatorService(ILogger<IEventAggregator> logger)
     {
-        _subscriptionLogger = subscriptionLogger ?? throw new ArgumentNullException(nameof(subscriptionLogger));
+        Guard.IsNotNull(logger);
+
+        _logger = logger;
 
         _handlers = new Dictionary<Type, IImmutableList<IInternalSubscription>>().ToImmutableDictionary();
-        _readerWriterLock = new ReaderWriterLock();
     }
 
     /// <inheritdoc />
@@ -49,15 +51,9 @@ public class EventAggregatorService : IEventAggregator
     {
         Guard.IsNotNull(eventData);
 
-        using var activity = EventAggregatorDiagnostics.Source.StartActivity($"Publish event {typeof(T).FullName}");
-
-        activity?.SetTag(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName);
-
-        EventAggregatorDiagnostics.PublishCount.Add(1, new KeyValuePair<string, object?>(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName));
-
         IImmutableList<IInternalSubscription>? handlerList;
 
-        _readerWriterLock.AcquireReaderLock(Timeout.Infinite);
+        _readerWriterLock.EnterReadLock();
         try
         {
             if (_handlers.TryGetValue(eventData.GetType(), out handlerList) == false)
@@ -67,10 +63,17 @@ public class EventAggregatorService : IEventAggregator
         }
         finally
         {
-            _readerWriterLock.ReleaseReaderLock();
+            _readerWriterLock.ExitReadLock();
         }
 
-        var handleCount = 0;
+        using var activity = EventAggregatorDiagnostics.Source.StartActivity(
+            ActivityKind.Internal,
+            name: $"event {typeof(T).Name} publish",
+            tags: new Dictionary<string, object?>
+            {
+                [EventAggregatorDiagnostics.TagEventType] = typeof(T).Name,
+                [EventAggregatorDiagnostics.TagEventHasSubscriber] = handlerList.Count > 0,
+            });
 
         foreach (var handler in handlerList)
         {
@@ -80,73 +83,63 @@ public class EventAggregatorService : IEventAggregator
             }
 
             handler.Invoke(eventData);
-
-            handleCount++;
         }
 
-        EventAggregatorDiagnostics.PublishHandlesCount.Add(handleCount, new KeyValuePair<string, object?>(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName));
+        TagList tags = default;
+        tags.Add(EventAggregatorDiagnostics.TagEventType, typeof(T).Name);
+        tags.Add(EventAggregatorDiagnostics.TagEventHasSubscriber, handlerList.Count > 0);
+
+        EventAggregatorDiagnostics.Published.Add(1, tags);
 
         return eventData;
     }
 
-    /// <inheritdoc/>
-    public ISubscription Subscribe<T>(IEventAggregator.EventHandlerDelegate<T> handler, SubscriptionOptions? subscriptionOptions = null)
+    public ISubscription Subscribe<T>(IEventAggregator.EventHandlerDelegate<T> handler, Action<SubscriptionOptions>? configureSubscription = null)
         where T : class, IEvent
     {
         Guard.IsNotNull(handler);
+
+        var subscriptionOptions = new SubscriptionOptions();
+        configureSubscription?.Invoke(subscriptionOptions);
         ValidateSubscriptionOptions(subscriptionOptions);
 
         var subscription = BuildSubscription(handler, subscriptionOptions);
 
-        _readerWriterLock.AcquireWriterLock(Timeout.Infinite);
+        _readerWriterLock.EnterWriteLock();
 
         try
         {
             if (_handlers.TryGetValue(typeof(T), out var newHandlers) == false)
             {
-                newHandlers = new List<IInternalSubscription>
-                {
-                    subscription,
-                }.ToImmutableList();
+                newHandlers = [subscription];
             }
             else
             {
-                newHandlers = newHandlers
-                    .Add(subscription)
-                    .OrderBy(x => x.SubscriptionOptions.EventPriority)
-                    .ToImmutableList();
+                newHandlers =
+                [
+                    .. newHandlers
+                        .Add(subscription)
+                        .OrderBy(x => x.SubscriptionOptions.EventPriority)
+                ];
             }
 
             _handlers = _handlers.SetItem(typeof(T), newHandlers);
         }
         finally
         {
-            _readerWriterLock.ReleaseWriterLock();
+            _readerWriterLock.ExitWriteLock();
         }
 
         return subscription;
     }
 
-    public ISubscription Subscribe<T>(IEventAggregator.EventHandlerDelegate<T> handler, Action<SubscriptionOptions> configureSubscription) where T : class, IEvent
+    public ISubscription Subscribe<T>(IEventAggregator.AsyncEventHandlerDelegate<T> handler, Action<SubscriptionOptions>? configureSubscription = null)
+        where T : class, IEvent
     {
         Guard.IsNotNull(handler);
         Guard.IsNotNull(configureSubscription);
 
-        var options = new SubscriptionOptions();
-
-        configureSubscription(options);
-
-        ValidateSubscriptionOptions(options);
-
-        return Subscribe(handler, options);
-    }
-
-    /// <inheritdoc />
-    public ISubscription Subscribe<T>(IEventAggregator.AsyncEventHandlerDelegate<T> handler, SubscriptionOptions? subscriptionOptions = null)
-        where T : class, IEvent
-    {
-        Guard.IsNotNull(handler);
-        ValidateSubscriptionOptions(subscriptionOptions);
+        return Subscribe<T>(ExecuteSubscription, configureSubscription);
 
         async void ExecuteSubscription(T eventData)
         {
@@ -156,25 +149,9 @@ public class EventAggregatorService : IEventAggregator
             }
             catch (Exception e)
             {
-                _subscriptionLogger.LogError(e, "An error occured during async handler of {EventType}", typeof(T));
+                _logger.LogError(e, "An error occured during async handler of {EventType}", typeof(T));
             }
         }
-
-        return Subscribe<T>(ExecuteSubscription, subscriptionOptions);
-    }
-
-    public ISubscription Subscribe<T>(IEventAggregator.AsyncEventHandlerDelegate<T> handler, Action<SubscriptionOptions> configureSubscription) where T : class, IEvent
-    {
-        Guard.IsNotNull(handler);
-        Guard.IsNotNull(configureSubscription);
-
-        var options = new SubscriptionOptions();
-
-        configureSubscription(options);
-
-        ValidateSubscriptionOptions(options);
-
-        return Subscribe(handler, options);
     }
 
     /// <inheritdoc/>
@@ -192,7 +169,7 @@ public class EventAggregatorService : IEventAggregator
             ThrowHelper.ThrowObjectDisposedException(nameof(subscription));
         }
 
-        _readerWriterLock.AcquireWriterLock(Timeout.Infinite);
+        _readerWriterLock.EnterWriteLock();
 
         try
         {
@@ -207,7 +184,7 @@ public class EventAggregatorService : IEventAggregator
         }
         finally
         {
-            _readerWriterLock.ReleaseWriterLock();
+            _readerWriterLock.ExitWriteLock();
         }
     }
 
@@ -218,12 +195,12 @@ public class EventAggregatorService : IEventAggregator
             return;
         }
 
-        if (Enum.IsDefined(typeof(EventPriority), options.EventPriority) == false)
+        if (Enum.IsDefined(options.EventPriority) == false)
         {
             throw new ArgumentOutOfRangeException(argument, options.EventPriority, $"{nameof(options.EventPriority)} is not defined in {typeof(EventPriority)}");
         }
 
-        if (Enum.IsDefined(typeof(ThreadTarget), options.ThreadTarget) == false)
+        if (Enum.IsDefined(options.ThreadTarget) == false)
         {
             throw new ArgumentOutOfRangeException(argument, options.ThreadTarget, $"{nameof(options.ThreadTarget)} is not defined in {typeof(ThreadTarget)}");
         }
@@ -238,7 +215,7 @@ public class EventAggregatorService : IEventAggregator
         IInternalSubscription? subscription = null;
 
         subscription = new Subscription<T>(
-            _subscriptionLogger,
+            _logger,
             handler,
             subscriptionOptions,
             _synchronizationContext,

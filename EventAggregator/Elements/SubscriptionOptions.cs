@@ -18,4 +18,9 @@ public class SubscriptionOptions
     /// Gets the target thread where this event should be executed in.
     /// </summary>
     public ThreadTarget ThreadTarget { get; set; } = ThreadTarget.PublisherThread;
+
+    /// <summary>
+    /// Individual name of this specific handler. Can be used to identify invocation spans.
+    /// </summary>
+    public string? HandlerName { get; set; }
 }

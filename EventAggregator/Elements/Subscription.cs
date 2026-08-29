@@ -1,5 +1,6 @@
 using System;
-using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Diagnostics;
@@ -15,7 +16,7 @@ namespace Micky5991.EventAggregator.Elements;
 public class Subscription<T> : IInternalSubscription
     where T : class, IEvent
 {
-    private readonly ILogger<ISubscription> _logger;
+    private readonly ILogger _logger;
 
     private readonly IEventAggregator.EventHandlerDelegate<T> _handler;
 
@@ -41,27 +42,25 @@ public class Subscription<T> : IInternalSubscription
     /// <param name="context">Context that will be needed for specific thread selections in <paramref name="options"/>.</param>
     /// <param name="unsubscribeAction">Action that will be called when this subscription should not be called anymore.</param>
     public Subscription(
-        ILogger<ISubscription> logger,
+        ILogger logger,
         IEventAggregator.EventHandlerDelegate<T> handler,
-        SubscriptionOptions? options,
+        SubscriptionOptions options,
         SynchronizationContext? context,
         Action unsubscribeAction)
     {
         Guard.IsNotNull(logger);
         Guard.IsNotNull(handler);
+        Guard.IsNotNull(options);
         Guard.IsNotNull(unsubscribeAction);
 
-        if (options != null)
+        if (Enum.IsDefined(options.EventPriority) == false)
         {
-            if (Enum.IsDefined(typeof(EventPriority), options.EventPriority) == false)
-            {
-                throw new ArgumentOutOfRangeException(nameof(options), options.EventPriority, $"{nameof(options.EventPriority)} is not defined in {typeof(EventPriority)}");
-            }
+            throw new ArgumentOutOfRangeException(nameof(options), options.EventPriority, $"{nameof(options.EventPriority)} is not defined in {typeof(EventPriority)}");
+        }
 
-            if (Enum.IsDefined(typeof(ThreadTarget), options.ThreadTarget) == false)
-            {
-                throw new ArgumentOutOfRangeException(nameof(options), options.ThreadTarget, $"{nameof(options.ThreadTarget)} is not defined in {typeof(ThreadTarget)}");
-            }
+        if (Enum.IsDefined(options.ThreadTarget) == false)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.ThreadTarget, $"{nameof(options.ThreadTarget)} is not defined in {typeof(ThreadTarget)}");
         }
 
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -69,7 +68,7 @@ public class Subscription<T> : IInternalSubscription
         _context = context;
         _unsubscribeAction = unsubscribeAction ?? throw new ArgumentNullException(nameof(unsubscribeAction));
 
-        SubscriptionOptions = options ?? new SubscriptionOptions();
+        SubscriptionOptions = options;
 
         Type = typeof(T);
 
@@ -80,34 +79,24 @@ public class Subscription<T> : IInternalSubscription
     /// Calls the saved handler in a certain context.
     /// </summary>
     /// <param name="eventInstance">Event instance that should be passed to a handler that contains certain information.</param>
-    /// <exception cref="ObjectDisposedException"><see cref="Subscription{T}"/> has already been disposed.</exception>
-    /// <exception cref="InvalidOperationException"><see cref="SynchronizationContext"/> is null, but <see cref="ThreadTarget"/> was set to main thread.</exception>
+    /// <exception cref="ObjectDisposedException"><see cref="Subscription{T}"/> has already been disposed of.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="SynchronizationContext"/> is null, but <see cref="ThreadTarget"/> was set to the main thread.</exception>
     public void Invoke(IEvent eventInstance)
     {
-        using var activity = EventAggregatorDiagnostics.Source.StartActivity($"Invoke handler {_handler.Method}");
-
-        activity?.SetTag(EventAggregatorDiagnostics.TagEventType, typeof(T).FullName);
-        activity?.SetTag(EventAggregatorDiagnostics.TagHandlerMethod, _handler.Method);
-        activity?.SetTag(EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority);
-        activity?.SetTag(EventAggregatorDiagnostics.TagOptionIgnoreCancelled, SubscriptionOptions.IgnoreCancelled);
-        activity?.SetTag(EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget);
-
-        if (IsDisposed)
-        {
-            ThrowHelper.ThrowObjectDisposedException(nameof(Subscription<T>));
-        }
-
         Guard.IsNotNull(eventInstance);
-
         if (eventInstance is not T instance)
         {
             throw new ArgumentException("Type of event is invalid.", nameof(eventInstance));
         }
 
+        ObjectDisposedException.ThrowIf(IsDisposed, nameof(Subscription<>));
+
+        var activityContext = Activity.Current?.Context;
+
         switch (SubscriptionOptions.ThreadTarget)
         {
             case ThreadTarget.PublisherThread:
-                ExecuteSafely(instance);
+                ExecuteSafely(instance, activityContext);
 
                 break;
 
@@ -118,17 +107,17 @@ public class Subscription<T> : IInternalSubscription
                         InvalidOperationException($"Could not invoke subscription on {nameof(ThreadTarget.MainThread)} without {nameof(SynchronizationContext)} set.");
                 }
 
-                _context.Post(_ => ExecuteSafely(instance), null);
+                _context.Post(_ => ExecuteSafely(instance, activityContext), null);
 
                 break;
 
             case ThreadTarget.BackgroundThread:
-                Task.Run(() => ExecuteSafely(instance));
+                Task.Run(() => ExecuteSafely(instance, activityContext));
 
                 break;
 
             default:
-                throw new ArgumentOutOfRangeException();
+                throw new ArgumentOutOfRangeException($"Thread target {SubscriptionOptions.ThreadTarget} is not supported.");
         }
     }
 
@@ -152,16 +141,38 @@ public class Subscription<T> : IInternalSubscription
         return Type.GetInterfaces().Contains(typeof(IDataChangingEvent));
     }
 
-    private void ExecuteSafely(T eventInstance)
+    private void ExecuteSafely(T eventInstance, ActivityContext? parentContext)
     {
+        var isSynchronousCall = SubscriptionOptions.ThreadTarget == ThreadTarget.PublisherThread;
+
+        using var activity = EventAggregatorDiagnostics.Source.StartActivity(
+            ActivityKind.Internal,
+            name: $"event {typeof(T).Name} process",
+            parentContext: (isSynchronousCall ? parentContext : null) ?? default,
+            tags: new Dictionary<string, object?>
+            {
+                { EventAggregatorDiagnostics.TagEventType, typeof(T).Name },
+                { EventAggregatorDiagnostics.TagHandlerName, SubscriptionOptions.HandlerName },
+                { EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority.ToString() },
+                { EventAggregatorDiagnostics.TagOptionIgnoreCancelled, SubscriptionOptions.IgnoreCancelled },
+                { EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget.ToString() },
+            },
+            links: isSynchronousCall == false && parentContext is {} activityContext ? [new ActivityLink(activityContext)] : null);
+
         try
         {
             _handler(eventInstance);
         }
+        catch (OperationCanceledException)
+        {
+            // ignore
+        }
         catch (Exception e)
         {
-            _logger.LogError(EventAggregatorErrors.ErrorDuringSubscriptionExecution, e,
-                "An error occured during {EventType} subscription", typeof(T));
+            activity?.SetStatus(ActivityStatusCode.Error, e.Message);
+            activity?.AddException(e);
+
+            _logger.LogError(EventAggregatorErrors.ErrorDuringSubscriptionExecution, e, "An error occured during {EventType} subscription", typeof(T));
         }
     }
 

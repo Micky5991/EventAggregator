@@ -1,20 +1,27 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Reflection;
+using Micky5991.EventAggregator.Interfaces;
 
 namespace Micky5991.EventAggregator;
 
 public static class EventAggregatorDiagnostics
 {
-    public const string SourceName = "EventAggregator";
-    public static ActivitySource Source { get; } = new(SourceName);
-    public static Meter Meter { get; } = new(SourceName);
+    public const string SourceName = "micky5991.eventaggregator";
+    public static ActivitySource Source { get; } = new(SourceName, typeof(IEventAggregator).Assembly.GetCustomAttribute<AssemblyVersionAttribute>()?.Version);
+    public static Meter Meter { get; } = new(SourceName, typeof(IEventAggregator).Assembly.GetCustomAttribute<AssemblyVersionAttribute>()?.Version);
 
-    public static Counter<long> PublishCount { get; } = Meter.CreateCounter<long>("eventaggregator.meter.publishcount");
-    public static Counter<long> PublishHandlesCount { get; } = Meter.CreateCounter<long>("eventaggregator.meter.publishhandlescount");
+    private const string Prefix = "eventaggregator";
 
-    public const string TagEventType = "eventaggregator.eventtype";
-    public const string TagOptionThreadTarget = "eventaggregator.option.threadtype";
-    public const string TagOptionIgnoreCancelled = "eventaggregator.option.ignorecancelled";
-    public const string TagOptionEventPriority = "eventaggregator.option.eventpriority";
-    public const string TagHandlerMethod = "eventaggregator.threadtype";
+    public static Counter<long> Published { get; } = Meter.CreateCounter<long>(
+        $"{Prefix}.publish.count",
+        unit: "{publish}",
+        description: "Amount of all publishes");
+
+    public const string TagEventType = $"{Prefix}.event.type";
+    public const string TagEventHasSubscriber = $"{Prefix}.event.has_subscriber";
+    public const string TagHandlerName = $"{Prefix}.option.handler_name";
+    public const string TagOptionThreadTarget = $"{Prefix}.option.thread_type";
+    public const string TagOptionIgnoreCancelled = $"{Prefix}.option.ignore_cancelled";
+    public const string TagOptionEventPriority = $"{Prefix}.option.event_priority";
 }

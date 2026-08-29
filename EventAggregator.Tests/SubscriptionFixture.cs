@@ -40,11 +40,11 @@ public class SubscriptionFixture
 
         SynchronizationContext.SetSynchronizationContext(_synchronizationContext);
 
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
         _publisherThreadSubscription = new Subscription<TestEvent>(
@@ -60,11 +60,11 @@ public class SubscriptionFixture
             _synchronizationContext,
             () => _subscribeStatus = false);
 
-        var secondOptions = new SubscriptionOptions
+        var secondOptions = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.MainThread,
+            ThreadTarget = ThreadTarget.MainThread
         };
 
         _mainThreadSubscription = new Subscription<TestEvent>(
@@ -80,11 +80,11 @@ public class SubscriptionFixture
             _synchronizationContext,
             () => _subscribeStatus = false);
 
-        var thirdOptions = new SubscriptionOptions
+        var thirdOptions = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.BackgroundThread,
+            ThreadTarget = ThreadTarget.BackgroundThread
         };
 
         _backgroundThreadSubscription = new Subscription<TestEvent>(
@@ -119,16 +119,16 @@ public class SubscriptionFixture
         var called = false;
         var unsubscribed = false;
 
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
         var subscription = new Subscription<TestEvent>(
             _logger,
-            e => called = true,
+            _ => called = true,
             options,
             _synchronizationContext,
             () => unsubscribed = true);
@@ -149,16 +149,16 @@ public class SubscriptionFixture
     [DataRow(EventPriority.Monitor)]
     public void SubscriptionPriorityWillBeSet(EventPriority priority)
     {
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = priority,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
         var subscription = new Subscription<TestEvent>(
             _logger,
-            e => {},
+            _ => {},
             options,
             _synchronizationContext,
             () => {});
@@ -172,16 +172,16 @@ public class SubscriptionFixture
     [DataRow(ThreadTarget.PublisherThread)]
     public void SubscriptionThreadTargetWillBeSet(ThreadTarget threadTarget)
     {
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = threadTarget,
+            ThreadTarget = threadTarget
         };
 
         var subscription = new Subscription<TestEvent>(
             _logger,
-            e => {},
+            _ => {},
             options,
             _synchronizationContext,
             () => {});
@@ -194,16 +194,16 @@ public class SubscriptionFixture
     [DataRow(true)]
     public void SubscriptionIgnoreCancelledWillBeSet(bool ignoreCancelled)
     {
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = ignoreCancelled,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
         var subscription = new Subscription<TestEvent>(
             _logger,
-            e => {},
+            _ => {},
             options,
             _synchronizationContext,
             () => {});
@@ -214,16 +214,16 @@ public class SubscriptionFixture
     [TestMethod]
     public void CreationOfSubscriptionWithNullHandlerThrowsException()
     {
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
-        Action act = () => new Subscription<TestEvent>(
+        Action act = () => _ = new Subscription<TestEvent>(
             _logger,
-            null,
+            null!,
             options,
             _synchronizationContext,
             () => { });
@@ -234,19 +234,19 @@ public class SubscriptionFixture
     [TestMethod]
     public void CreationOfSubscriptionWithNullUnsubscriberThrowsException()
     {
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
-        Action act = () => new Subscription<TestEvent>(
+        Action act = () => _ = new Subscription<TestEvent>(
             _logger,
-            e => { },
+            _ => { },
             options,
             _synchronizationContext,
-            null);
+            null!);
 
         act.ShouldThrow<ArgumentNullException>().Message.ShouldContain("unsubscribeAction");
     }
@@ -254,16 +254,16 @@ public class SubscriptionFixture
     [TestMethod]
     public void CreationOfSubscriptionWithNullLoggerThrowsThrowsException()
     {
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
-        Action act = () => new Subscription<TestEvent>(
-            null,
-            e => { },
+        Action act = () => _ = new Subscription<TestEvent>(
+            null!,
+            _ => { },
             options,
             _synchronizationContext,
             () => { });
@@ -274,7 +274,7 @@ public class SubscriptionFixture
     [TestMethod]
     public void InvokingEventWithNullThrowsArgumentNullException()
     {
-        var act = () => _publisherThreadSubscription.Invoke(null);
+        var act = () => _publisherThreadSubscription.Invoke(null!);
 
         act.ShouldThrow<ArgumentNullException>().Message.ShouldContain("eventInstance");
     }
@@ -303,14 +303,14 @@ public class SubscriptionFixture
     [TestMethod]
     public void CreatingSubscriptionWithInvalidThreadTargetThrowsException()
     {
-        Action act = () => new Subscription<TestEvent>(
+        Action act = () => _ = new Subscription<TestEvent>(
             _logger,
-            e => { },
-            new SubscriptionOptions
+            _ => { },
+            new SubscriptionOptions()
             {
                 IgnoreCancelled = false,
                 EventPriority = EventPriority.Normal,
-                ThreadTarget = (ThreadTarget) int.MaxValue,
+                ThreadTarget = (ThreadTarget) int.MaxValue
             },
             _synchronizationContext,
             () => { });
@@ -397,14 +397,14 @@ public class SubscriptionFixture
     {
         var eventData = new DataChangingEvent
         {
-            Number = 5,
+            Number = 5
         };
 
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = ThreadTarget.PublisherThread,
+            ThreadTarget = ThreadTarget.PublisherThread
         };
 
         var subscription = new Subscription<DataChangingEvent>(
@@ -425,14 +425,14 @@ public class SubscriptionFixture
     [DataRow(ThreadTarget.MainThread)]
     public void SubscribingToDataChangingEventInNonPublishThreadThrowsException(ThreadTarget threadTarget)
     {
-        var options = new SubscriptionOptions
+        var options = new SubscriptionOptions()
         {
             IgnoreCancelled = false,
             EventPriority = EventPriority.Normal,
-            ThreadTarget = threadTarget,
+            ThreadTarget = threadTarget
         };
 
-        Action act = () => new Subscription<DataChangingEvent>(
+        Action act = () => _ = new Subscription<DataChangingEvent>(
             _logger,
             _ => { },
             options,
