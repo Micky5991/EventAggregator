@@ -23,4 +23,9 @@ public class SubscriptionOptions
     /// Individual name of this specific subscription. Can be used to identify invocation spans.
     /// </summary>
     public string? Name { get; set; }
+
+    public SubscriptionOptions(string? name)
+    {
+        Name = name;
+    }
 }

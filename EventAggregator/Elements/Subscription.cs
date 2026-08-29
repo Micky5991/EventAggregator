@@ -44,25 +44,23 @@ public class Subscription<T> : IInternalSubscription
     public Subscription(
         ILogger logger,
         IEventAggregator.EventHandlerDelegate<T> handler,
-        SubscriptionOptions? options,
+        SubscriptionOptions options,
         SynchronizationContext? context,
         Action unsubscribeAction)
     {
         Guard.IsNotNull(logger);
         Guard.IsNotNull(handler);
+        Guard.IsNotNull(options);
         Guard.IsNotNull(unsubscribeAction);
 
-        if (options != null)
+        if (Enum.IsDefined(options.EventPriority) == false)
         {
-            if (Enum.IsDefined(options.EventPriority) == false)
-            {
-                throw new ArgumentOutOfRangeException(nameof(options), options.EventPriority, $"{nameof(options.EventPriority)} is not defined in {typeof(EventPriority)}");
-            }
+            throw new ArgumentOutOfRangeException(nameof(options), options.EventPriority, $"{nameof(options.EventPriority)} is not defined in {typeof(EventPriority)}");
+        }
 
-            if (Enum.IsDefined(options.ThreadTarget) == false)
-            {
-                throw new ArgumentOutOfRangeException(nameof(options), options.ThreadTarget, $"{nameof(options.ThreadTarget)} is not defined in {typeof(ThreadTarget)}");
-            }
+        if (Enum.IsDefined(options.ThreadTarget) == false)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.ThreadTarget, $"{nameof(options.ThreadTarget)} is not defined in {typeof(ThreadTarget)}");
         }
 
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -70,7 +68,7 @@ public class Subscription<T> : IInternalSubscription
         _context = context;
         _unsubscribeAction = unsubscribeAction ?? throw new ArgumentNullException(nameof(unsubscribeAction));
 
-        SubscriptionOptions = options ?? new SubscriptionOptions();
+        SubscriptionOptions = options;
 
         Type = typeof(T);
 
@@ -82,7 +80,7 @@ public class Subscription<T> : IInternalSubscription
     /// </summary>
     /// <param name="eventInstance">Event instance that should be passed to a handler that contains certain information.</param>
     /// <exception cref="ObjectDisposedException"><see cref="Subscription{T}"/> has already been disposed of.</exception>
-    /// <exception cref="InvalidOperationException"><see cref="SynchronizationContext"/> is null, but <see cref="ThreadTarget"/> was set to main thread.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="SynchronizationContext"/> is null, but <see cref="ThreadTarget"/> was set to the main thread.</exception>
     public void Invoke(IEvent eventInstance)
     {
         Guard.IsNotNull(eventInstance);
@@ -119,7 +117,7 @@ public class Subscription<T> : IInternalSubscription
                 break;
 
             default:
-                throw new ArgumentOutOfRangeException();
+                throw new ArgumentOutOfRangeException($"Thread target {SubscriptionOptions.ThreadTarget} is not supported.");
         }
     }
 

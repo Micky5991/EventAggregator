@@ -86,11 +86,13 @@ public class EventAggregatorService : IEventAggregator
         return eventData;
     }
 
-    /// <inheritdoc/>
-    public ISubscription Subscribe<T>(IEventAggregator.EventHandlerDelegate<T> handler, SubscriptionOptions? subscriptionOptions = null)
+    public ISubscription Subscribe<T>(IEventAggregator.EventHandlerDelegate<T> handler, Action<SubscriptionOptions>? configureSubscription = null)
         where T : class, IEvent
     {
         Guard.IsNotNull(handler);
+
+        var subscriptionOptions = new SubscriptionOptions(null);
+        configureSubscription?.Invoke(subscriptionOptions);
         ValidateSubscriptionOptions(subscriptionOptions);
 
         var subscription = BuildSubscription(handler, subscriptionOptions);
@@ -123,26 +125,13 @@ public class EventAggregatorService : IEventAggregator
         return subscription;
     }
 
-    public ISubscription Subscribe<T>(IEventAggregator.EventHandlerDelegate<T> handler, Action<SubscriptionOptions> configureSubscription) where T : class, IEvent
+    public ISubscription Subscribe<T>(IEventAggregator.AsyncEventHandlerDelegate<T> handler, Action<SubscriptionOptions>? configureSubscription = null)
+        where T : class, IEvent
     {
         Guard.IsNotNull(handler);
         Guard.IsNotNull(configureSubscription);
 
-        var options = new SubscriptionOptions();
-
-        configureSubscription(options);
-
-        ValidateSubscriptionOptions(options);
-
-        return Subscribe(handler, options);
-    }
-
-    /// <inheritdoc />
-    public ISubscription Subscribe<T>(IEventAggregator.AsyncEventHandlerDelegate<T> handler, SubscriptionOptions? subscriptionOptions = null)
-        where T : class, IEvent
-    {
-        Guard.IsNotNull(handler);
-        ValidateSubscriptionOptions(subscriptionOptions);
+        return Subscribe<T>(ExecuteSubscription, configureSubscription);
 
         async void ExecuteSubscription(T eventData)
         {
@@ -155,22 +144,6 @@ public class EventAggregatorService : IEventAggregator
                 _logger.LogError(e, "An error occured during async handler of {EventType}", typeof(T));
             }
         }
-
-        return Subscribe<T>(ExecuteSubscription, subscriptionOptions);
-    }
-
-    public ISubscription Subscribe<T>(IEventAggregator.AsyncEventHandlerDelegate<T> handler, Action<SubscriptionOptions> configureSubscription) where T : class, IEvent
-    {
-        Guard.IsNotNull(handler);
-        Guard.IsNotNull(configureSubscription);
-
-        var options = new SubscriptionOptions();
-
-        configureSubscription(options);
-
-        ValidateSubscriptionOptions(options);
-
-        return Subscribe(handler, options);
     }
 
     /// <inheritdoc/>
