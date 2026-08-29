@@ -30,7 +30,9 @@ public class EventAggregatorService : IEventAggregator
     /// <param name="logger">Logger that should be used.</param>
     public EventAggregatorService(ILogger<IEventAggregator> logger)
     {
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        Guard.IsNotNull(logger);
+
+        _logger = logger;
 
         _handlers = new Dictionary<Type, IImmutableList<IInternalSubscription>>().ToImmutableDictionary();
     }
