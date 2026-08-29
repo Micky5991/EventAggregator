@@ -141,20 +141,23 @@ public class Subscription<T> : IInternalSubscription
         return Type.GetInterfaces().Contains(typeof(IDataChangingEvent));
     }
 
-    private void ExecuteSafely(T eventInstance, ActivityContext? parentActivity)
+    private void ExecuteSafely(T eventInstance, ActivityContext? parentContext)
     {
+        var isSynchronousCall = SubscriptionOptions.ThreadTarget == ThreadTarget.PublisherThread;
+
         using var activity = EventAggregatorDiagnostics.Source.StartActivity(
             ActivityKind.Internal,
             name: $"event {typeof(T).Name} process",
-            parentContext: parentActivity ?? default,
+            parentContext: (isSynchronousCall ? parentContext : null) ?? default,
             tags: new Dictionary<string, object?>
             {
                 { EventAggregatorDiagnostics.TagEventType, typeof(T).Name },
                 { EventAggregatorDiagnostics.TagHandlerName, SubscriptionOptions.HandlerName },
-                { EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority },
+                { EventAggregatorDiagnostics.TagOptionEventPriority, SubscriptionOptions.EventPriority.ToString() },
                 { EventAggregatorDiagnostics.TagOptionIgnoreCancelled, SubscriptionOptions.IgnoreCancelled },
-                { EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget },
-            });
+                { EventAggregatorDiagnostics.TagOptionThreadTarget, SubscriptionOptions.ThreadTarget.ToString() },
+            },
+            links: isSynchronousCall == false && parentContext is {} activityContext ? [new ActivityLink(activityContext)] : null);
 
         try
         {
