@@ -66,7 +66,15 @@ public class EventAggregatorService : IEventAggregator
             _readerWriterLock.ExitReadLock();
         }
 
-        var wasHandled = false;
+        using var activity = EventAggregatorDiagnostics.Source.StartActivity(
+            ActivityKind.Internal,
+            name: $"event {typeof(T).Name} publish",
+            tags: new Dictionary<string, object?>
+            {
+                [EventAggregatorDiagnostics.TagEventType] = typeof(T).Name,
+                [EventAggregatorDiagnostics.TagEventHasSubscriber] = handlerList.Count > 0,
+            });
+
         foreach (var handler in handlerList)
         {
             if (handler.IsDisposed || (handler.SubscriptionOptions.IgnoreCancelled && eventData is ICancellableEvent { Cancelled: true }))
@@ -75,14 +83,11 @@ public class EventAggregatorService : IEventAggregator
             }
 
             handler.Invoke(eventData);
-
-            wasHandled = true;
         }
 
         TagList tags = default;
         tags.Add(EventAggregatorDiagnostics.TagEventType, typeof(T).Name);
-        tags.Add(EventAggregatorDiagnostics.TagEventHasSubscriber, wasHandled);
-        tags.Add(EventAggregatorDiagnostics.TagHandlerName, wasHandled);
+        tags.Add(EventAggregatorDiagnostics.TagEventHasSubscriber, handlerList.Count > 0);
 
         EventAggregatorDiagnostics.Published.Add(1, tags);
 
